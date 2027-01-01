@@ -264,7 +264,7 @@ Thin film thickness: 10-500 micrometers (depending on humidity/lint trapping).
 - **Grid dependence.** Splitting every cell of the same geometry raises the peak current
   density from 1.20e4 (0.1 mm spacing) to 1.90e4 (0.05 mm) and 2.80e4 A/m² (0.025 mm), and
   the potential range moves from 0.96-3.35 V to 0.94-3.53 V and 0.94-3.62 V. The peak sits
-  where metals held 5 V apart nearly touch, so quote it only with its grid spacing.
+  at the edge of a biased Au pin, so quote it only with its grid spacing.
 - **Oxide film term.** The effective $j_0$ is a linearised series resistance, valid for
   small overpotentials (well below $RT/F$, about 27 mV). The default run has overpotentials of
   about 0.19 to 0.97 V, where a true series resistance would limit the current far more.
