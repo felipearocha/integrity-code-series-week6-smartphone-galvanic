@@ -272,6 +272,17 @@ class TestGalvanicCoupling:
         # Generally, more cathode area means more corrosion current
         assert I_corr_arr[-1] >= I_corr_arr[0] * 0.5  # Allow some flexibility
 
+    def test_evans_curves_pass_through_mixed_potential_currents(self):
+        """The plotted branches must use the same kinetics that set E_mix.
+
+        Cu at E - E_eq = +0.2 V, j0 = 1e-5, R = 2e3 ohm m2, T = 308.15 K:
+        j0_eff = 1e-5 / (1 + 0.02 / 0.026555) = 5.704e-6, times
+        exp(0.1 / 0.026555) - exp(-0.1 / 0.026555) = 43.18, so 2.463e-4 A/m2.
+        """
+        from viz.plot_current_density import metal_branch
+
+        assert metal_branch("Cu", 0.54) == pytest.approx(2.463e-4, rel=2e-3)
+
     def test_corrosion_rate_positive_for_anode(self):
         """Faradaic corrosion rate should be positive for dissolving metals."""
         _, _, mc = solve_mixed_potential(self.areas)
