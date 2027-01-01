@@ -29,7 +29,8 @@ from src.galvanic_coupling import (solve_mixed_potential, net_galvanic_current,
                                     corrosion_rate_from_current,
                                     compute_area_ratio_sensitivity)
 from src.temporal_evolution import (simulate_charge_cycles, estimate_port_lifetime,
-                                     pack_state, unpack_state, temporal_state_vector)
+                                     pack_state, unpack_state, temporal_state_vector,
+                                     rhs_temporal)
 from src.inverse_bayesian import (generate_synthetic_observations, log_likelihood,
                                     log_prior, run_mcmc, compute_posterior_statistics)
 from src.cybersecurity import (AuditLogger, SensorValidator, STRIDE_THREATS,
@@ -333,6 +334,31 @@ class TestTemporalEvolution:
         cycles, years, metal = estimate_port_lifetime(results)
         assert cycles > 0
         assert np.isfinite(years)
+
+
+    def test_consumed_layer_leaves_the_couple(self):
+        """Once Ni is gone, Au balances SS304 and Cu alone.
+
+        Au is the only cathode and SS304, Cu are far from equilibrium, so the
+        Tafel balance gives E in closed form:
+            A_Au j0_Au exp(-f (E - E_Au)/2) = sum_k A_k j0_k exp(f (E - E_k)/2)
+        """
+        order = temporal_state_vector()
+        thick = {mk: METALS[mk]["thickness"] for mk in order}
+        thick["Ni"] = 0.0
+        R_ox = {mk: METALS[mk]["R_oxide_0"] for mk in order}
+        y = pack_state(thick, R_ox, {mk: 0.0 for mk in order}, order)
+        dydt = rhs_temporal(0.0, y, order, self.areas)
+
+        f = F_CONST / (R_GAS * T_DEFAULT)
+        k = {mk: self.areas[mk] * effective_j0(METALS[mk]["j0"], R_ox[mk]) for mk in order}
+        E = {mk: METALS[mk]["E_eq"] for mk in order}
+        E_mix = np.log(k["Au"] * np.exp(0.5 * f * E["Au"]) /
+                       sum(k[m] * np.exp(-0.5 * f * E[m]) for m in ("SS304", "Cu"))) / f
+        ss = METALS["SS304"]
+        j_ss = (k["SS304"] / self.areas["SS304"]) * np.exp(0.5 * f * (E_mix - ss["E_eq"]))
+        dh_dt = -j_ss * ss["M"] / (ss["n_electrons"] * F_CONST * ss["rho"])
+        assert dydt[3 * order.index("SS304")] == pytest.approx(dh_dt, rel=1e-3, abs=0)
 
 
 # ======================================================================
