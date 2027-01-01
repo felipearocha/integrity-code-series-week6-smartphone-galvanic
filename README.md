@@ -5,7 +5,7 @@
 [![CI](https://github.com/felipearocha/integrity-code-series-week6-smartphone-galvanic/actions/workflows/ci.yml/badge.svg)](https://github.com/felipearocha/integrity-code-series-week6-smartphone-galvanic/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 44 passing](https://img.shields.io/badge/tests-44%20passing-brightgreen.svg)](tests)
+[![Tests: 47 passing](https://img.shields.io/badge/tests-47%20passing-brightgreen.svg)](tests)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20172479.svg)](https://doi.org/10.5281/zenodo.20172479)
 
 ## Executive Summary
@@ -42,8 +42,8 @@ outputs of an uncalibrated model.
 
 | Output | Value |
 |---|---|
-| Electrolyte potential range (Laplace, 5 V bias) | 0.96 to 3.35 V vs solver ground |
-| Peak current density in the electrolyte (Laplace, 5 V bias) | 1.20e4 A/m² |
+| Electrolyte potential range (Laplace, 5 V bias) | 0.96 to 3.35 V vs solver ground (grid-dependent) |
+| Peak current density in the electrolyte (Laplace, 5 V bias) | 1.20e4 A/m² (grid-dependent, not a converged peak) |
 | Mixed potential, no bias | +0.531 V vs SHE |
 | Galvanic current, no bias | 4.00e-6 A |
 | Corrosion rate at the mixed potential | Ni 2.52, SS304 1.21, Cu 0.0002, Au 0 mm/yr |
@@ -217,7 +217,7 @@ Thin film thickness: 10-500 micrometers (depending on humidity/lint trapping).
     |   |-- multi_scale_engine.py # Orchestrator coupling all scales
     |   |-- cybersecurity.py      # STRIDE threat model, audit logging, sensor validation
     |-- tests/
-    |   |-- test_all.py            # 44 tests: Butler-Volmer, Laplace, galvanic,
+    |   |-- test_all.py            # 47 tests: Butler-Volmer, Laplace, galvanic,
     |   |                          #   inverse, temporal, cybersecurity, integration
     |-- viz/
     |   |-- plot_potential_field.py
@@ -261,6 +261,15 @@ Thin film thickness: 10-500 micrometers (depending on humidity/lint trapping).
 - **Geometry.** On the upper pins the zone map stacks Au behind Ni and Cu, so Cu faces the
   electrolyte and the bias reaches the film only through the lower Au pins. Metal areas are
   cell counts of the cross section, not measured wetted areas.
+- **Grid dependence.** Splitting every cell of the same geometry raises the peak current
+  density from 1.20e4 (0.1 mm spacing) to 1.90e4 (0.05 mm) and 2.80e4 A/m² (0.025 mm), and
+  the potential range moves from 0.96-3.35 V to 0.94-3.53 V and 0.94-3.62 V. The peak sits
+  at the edge of a biased Au pin, so quote it only with its grid spacing.
+- **Oxide film term.** The effective $j_0$ is a linearised series resistance, valid for
+  small overpotentials (well below $RT/F$, about 27 mV). The default run has overpotentials of
+  about 0.19 to 0.97 V, where a true series resistance would limit the current far more.
+- **Consumed layers.** A metal at zero thickness leaves the couple. What it exposes
+  underneath is not modelled.
 - **Inverse problem.** Each observation is one scalar current, used to estimate four exchange
   current densities, and the chain mixes poorly. Treat the posterior as a demonstration of
   the method.

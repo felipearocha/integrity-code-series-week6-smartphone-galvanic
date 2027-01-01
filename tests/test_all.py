@@ -29,7 +29,8 @@ from src.galvanic_coupling import (solve_mixed_potential, net_galvanic_current,
                                     corrosion_rate_from_current,
                                     compute_area_ratio_sensitivity)
 from src.temporal_evolution import (simulate_charge_cycles, estimate_port_lifetime,
-                                     pack_state, unpack_state, temporal_state_vector)
+                                     pack_state, unpack_state, temporal_state_vector,
+                                     rhs_temporal)
 from src.inverse_bayesian import (generate_synthetic_observations, log_likelihood,
                                     log_prior, run_mcmc, compute_posterior_statistics)
 from src.cybersecurity import (AuditLogger, SensorValidator, STRIDE_THREATS,
@@ -183,6 +184,14 @@ class TestLaplaceChargingBias:
         _, j_field, _, _ = solve_laplace_2d(zone_map=zone_map, charging_bias=self.BIAS)
         assert j_field.max() <= 1.5 * self.BIAS / min(DX, DY)
 
+    def test_boundary_currents_conserve_charge(self):
+        """Nothing else sources current, so the metal totals must cancel."""
+        zone_map = build_metal_zone_map()
+        phi, _, _, _ = solve_laplace_2d(zone_map=zone_map, charging_bias=self.BIAS)
+        totals = [v["total_current"] for v in
+                  extract_boundary_currents(phi, zone_map).values()]
+        assert abs(sum(totals)) < 1e-6 * sum(t for t in totals if t > 0)
+
     def test_unfinished_solve_is_not_reported_converged(self):
         """Stopping early must return converged=False."""
         _, _, converged, n_iter = solve_laplace_2d(charging_bias=self.BIAS, max_iter=3)
@@ -263,6 +272,17 @@ class TestGalvanicCoupling:
         # Generally, more cathode area means more corrosion current
         assert I_corr_arr[-1] >= I_corr_arr[0] * 0.5  # Allow some flexibility
 
+    def test_evans_curves_pass_through_mixed_potential_currents(self):
+        """The plotted branches must use the same kinetics that set E_mix.
+
+        Cu at E - E_eq = +0.2 V, j0 = 1e-5, R = 2e3 ohm m2, T = 308.15 K:
+        j0_eff = 1e-5 / (1 + 0.02 / 0.026555) = 5.704e-6, times
+        exp(0.1 / 0.026555) - exp(-0.1 / 0.026555) = 43.18, so 2.463e-4 A/m2.
+        """
+        from viz.plot_current_density import metal_branch
+
+        assert metal_branch("Cu", 0.54) == pytest.approx(2.463e-4, rel=2e-3)
+
     def test_corrosion_rate_positive_for_anode(self):
         """Faradaic corrosion rate should be positive for dissolving metals."""
         _, _, mc = solve_mixed_potential(self.areas)
@@ -333,6 +353,31 @@ class TestTemporalEvolution:
         cycles, years, metal = estimate_port_lifetime(results)
         assert cycles > 0
         assert np.isfinite(years)
+
+
+    def test_consumed_layer_leaves_the_couple(self):
+        """Once Ni is gone, Au balances SS304 and Cu alone.
+
+        Au is the only cathode and SS304, Cu are far from equilibrium, so the
+        Tafel balance gives E in closed form:
+            A_Au j0_Au exp(-f (E - E_Au)/2) = sum_k A_k j0_k exp(f (E - E_k)/2)
+        """
+        order = temporal_state_vector()
+        thick = {mk: METALS[mk]["thickness"] for mk in order}
+        thick["Ni"] = 0.0
+        R_ox = {mk: METALS[mk]["R_oxide_0"] for mk in order}
+        y = pack_state(thick, R_ox, {mk: 0.0 for mk in order}, order)
+        dydt = rhs_temporal(0.0, y, order, self.areas)
+
+        f = F_CONST / (R_GAS * T_DEFAULT)
+        k = {mk: self.areas[mk] * effective_j0(METALS[mk]["j0"], R_ox[mk]) for mk in order}
+        E = {mk: METALS[mk]["E_eq"] for mk in order}
+        E_mix = np.log(k["Au"] * np.exp(0.5 * f * E["Au"]) /
+                       sum(k[m] * np.exp(-0.5 * f * E[m]) for m in ("SS304", "Cu"))) / f
+        ss = METALS["SS304"]
+        j_ss = (k["SS304"] / self.areas["SS304"]) * np.exp(0.5 * f * (E_mix - ss["E_eq"]))
+        dh_dt = -j_ss * ss["M"] / (ss["n_electrons"] * F_CONST * ss["rho"])
+        assert dydt[3 * order.index("SS304")] == pytest.approx(dh_dt, rel=1e-3, abs=0)
 
 
 # ======================================================================

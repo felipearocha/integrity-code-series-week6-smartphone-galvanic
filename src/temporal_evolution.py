@@ -51,6 +51,11 @@ def unpack_state(y, metals_order):
     return thicknesses, R_oxides, charges
 
 
+def exposed_areas(areas, thicknesses):
+    """A consumed layer has no surface left, so it leaves the galvanic couple."""
+    return {mk: a if thicknesses.get(mk, 1.0) > 0 else 0.0 for mk, a in areas.items()}
+
+
 def rhs_temporal(t, y, metals_order, areas, T=T_DEFAULT):
     """
     Right-hand side of the temporal ODE system.
@@ -82,7 +87,7 @@ def rhs_temporal(t, y, metals_order, areas, T=T_DEFAULT):
 
     # Solve for mixed potential at current oxide state
     E_mix, I_corr, metal_currents = solve_mixed_potential(
-        areas, R_oxides=R_oxides, T=T
+        exposed_areas(areas, thicknesses), R_oxides=R_oxides, T=T
     )
 
     dydt = np.zeros_like(y)
@@ -204,7 +209,8 @@ def simulate_charge_cycles(areas, n_cycles=None, cycle_duration=None,
                 R_ox[mk2] = sol.y[3 * j + 1, idx]
                 charge[mk2] = sol.y[3 * j + 2, idx]
 
-            _, _, mc = solve_mixed_potential(areas, R_oxides=R_ox, T=T)
+            _, _, mc = solve_mixed_potential(exposed_areas(areas, thick),
+                                             R_oxides=R_ox, T=T)
             if mk in mc:
                 j_a = mc[mk]["j_anodic"]
                 metal = METALS[mk]

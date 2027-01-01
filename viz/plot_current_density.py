@@ -15,9 +15,17 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from src.config import METALS, T_DEFAULT, F_CONST, R_GAS
-from src.butler_volmer import butler_volmer_current
+from src.butler_volmer import butler_volmer_current, effective_j0
 from src.galvanic_coupling import solve_mixed_potential
 from src.multi_scale_engine import compute_metal_areas
+
+
+def metal_branch(mk, E):
+    """Net j of one metal at potential E, with the film-limited j0 used for E_mix."""
+    metal = METALS[mk]
+    return butler_volmer_current(E - metal["E_eq"],
+                                 effective_j0(metal["j0"], metal["R_oxide_0"]),
+                                 metal["alpha_a"], metal["alpha_c"])
 
 
 def plot_current_density(save_path="assets/evans_diagram.png", dpi=200):
@@ -36,11 +44,7 @@ def plot_current_density(save_path="assets/evans_diagram.png", dpi=200):
 
     for mk in METALS:
         metal = METALS[mk]
-        j_arr = np.array([
-            butler_volmer_current(E - metal["E_eq"], metal["j0"],
-                                   metal["alpha_a"], metal["alpha_c"])
-            for E in E_range
-        ])
+        j_arr = metal_branch(mk, E_range)
 
         # Plot anodic branch (positive current)
         j_anodic = np.where(j_arr > 0, j_arr, np.nan)
