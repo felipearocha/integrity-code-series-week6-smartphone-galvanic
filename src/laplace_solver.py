@@ -214,6 +214,7 @@ def extract_boundary_currents(phi, zone_map, kappa=None, R_oxides=None,
 
         rows, cols = np.where(mask)
         j_values = []
+        face_sum = 0.0
 
         for r, c in zip(rows, cols):
             # Normal flux from adjacent electrolyte cell
@@ -231,12 +232,19 @@ def extract_boundary_currents(phi, zone_map, kappa=None, R_oxides=None,
                 dn = min(DX, DY)
                 j_local = kappa * (phi[r, c] - phi_elec) / dn
                 j_values.append(j_local)
+                # Sum every wetted face with the solver's own 1/h^2 weight,
+                # so the metal totals balance as the field equations do
+                for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < NY and 0 <= nc < NX and is_electrolyte[nr, nc]:
+                        h = DY if dr else DX
+                        face_sum += kappa * (phi[r, c] - phi[nr, nc]) * dn / h**2
 
         j_values = np.array(j_values) if len(j_values) > 0 else np.array([0.0])
         total_area = len(rows) * cell_area
 
         boundary_currents[mk] = {
-            "total_current": np.sum(j_values) * cell_area,
+            "total_current": face_sum * cell_area,
             "avg_j": np.mean(j_values),
             "max_j": np.max(np.abs(j_values)),
             "area": total_area,

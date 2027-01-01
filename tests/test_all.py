@@ -184,6 +184,14 @@ class TestLaplaceChargingBias:
         _, j_field, _, _ = solve_laplace_2d(zone_map=zone_map, charging_bias=self.BIAS)
         assert j_field.max() <= 1.5 * self.BIAS / min(DX, DY)
 
+    def test_boundary_currents_conserve_charge(self):
+        """Nothing else sources current, so the metal totals must cancel."""
+        zone_map = build_metal_zone_map()
+        phi, _, _, _ = solve_laplace_2d(zone_map=zone_map, charging_bias=self.BIAS)
+        totals = [v["total_current"] for v in
+                  extract_boundary_currents(phi, zone_map).values()]
+        assert abs(sum(totals)) < 1e-6 * sum(t for t in totals if t > 0)
+
     def test_unfinished_solve_is_not_reported_converged(self):
         """Stopping early must return converged=False."""
         _, _, converged, n_iter = solve_laplace_2d(charging_bias=self.BIAS, max_iter=3)
