@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GIF labelled illustrative
 
 ### Fixed
+- A consumed layer no longer supplies anodic current: SS304 rate at cycle 100 is 1.29 mm/yr (was 1.08)
+- Boundary current totals sum every wetted face and now balance
+- Evans diagram curves use the film-limited j0, so the markers lie on them (dissolution and Evans figures regenerated)
+- README states the grid dependence of the Laplace field and the validity range of the oxide film term
 - Potential-field colorbar said "V vs SHE"; phi is measured from the solver ground (0 V everywhere at zero bias), now labelled "V vs solver ground"
 - Laplace boundary update: sign error caused divergence to 1e208 V with converged=True
 - Insulators apply the zero-flux condition instead of a fixed potential
